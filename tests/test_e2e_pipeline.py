@@ -158,6 +158,51 @@ class TestEndToEndPipeline(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=2)
 
+    def test_http_breaker_readback_reports_layer_scope_and_edition(self) -> None:
+        """GET /api/v1/parking/breaker/readback returns per-layer strategy and breaker edition."""
+        with tempfile.TemporaryDirectory() as tmp:
+            server = create_server(host="127.0.0.1", port=0, db_path=str(Path(tmp) / "rb.db"))
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                burst = [
+                    {
+                        "garage_id": "garage_plaza_b",
+                        "ts": 1_764_932_000 + i,
+                        "dwell_ms": 14_000.0,
+                        "timed_out": True,
+                        "active_variant": "rank_turnover_aware_v3",
+                    }
+                    for i in range(9)
+                ]
+                trip_req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/v1/parking/breaker/evaluate",
+                    data=json.dumps({"events": burst}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(trip_req, timeout=5) as resp:
+                    trip = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(trip["breaker_state"], "OPEN")
+
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/api/v1/parking/breaker/readback?garage_id=garage_plaza_b",
+                    timeout=5,
+                ) as resp:
+                    readback = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(readback["edition_id"], trip["active_edition_id"])
+                self.assertEqual(readback["config_hash"], trip["active_config_hash"])
+                view = readback["garages"]["garage_plaza_b"]
+                self.assertEqual(view["breaker_scope"], "LAYER_SCOPED")
+                self.assertEqual(
+                    view["layers"]["guidance_price_layer"]["sealed_via_dependency"], True
+                )
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+
     def test_boundary_request_conservation_across_sample_dataset(self) -> None:
         """Adjacent boundary requests req-003 (ts=1764921599) and req-004 (ts=1764921600) select distinct half-open windows."""
         with tempfile.TemporaryDirectory() as tmp:

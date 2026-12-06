@@ -81,6 +81,24 @@ class ParkingTrafficRequest:
 
 
 @dataclass(frozen=True)
+class GarageLayerBreaker:
+    """Per-garage breaker scope applied while resolving one orthogonal layer."""
+
+    garage_id: str
+    breaker_scope: str  # LAYER_SCOPED or GARAGE_WIDE
+    sealed_layers: tuple[str, ...] = ()
+    origin_layer: str | None = None
+    forced_baseline: str | None = None
+    reason: str = ""
+
+    def seals_layer(self, layer_id: str) -> bool:
+        """Return whether this garage's breaker forces the given layer to baseline."""
+        if self.breaker_scope == "GARAGE_WIDE":
+            return True
+        return layer_id in self.sealed_layers
+
+
+@dataclass(frozen=True)
 class LayerRouteDecision:
     """Resolved layer schedule, override arbitration, and active variant weights."""
 
@@ -95,6 +113,8 @@ class LayerRouteDecision:
     winning_rule_id: str | None = None
     superseded_rule_ids: tuple[str, ...] = ()
     cache_hit: bool = False
+    breaker_scope: str | None = None
+    sealed_origin_layer: str | None = None
 
 
 @dataclass(frozen=True)

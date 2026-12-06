@@ -36,6 +36,8 @@
 | 时序防穿越与折外隔离 | 实验后周期或未来时间戳样本误混入 CUPED 协变量拟合；直觉处理易导致：全量直接算 `theta` 与均值，测试期样本改动训练集特征 | 强制仅筛选 `period == "pre"` 且 `ts < experiment_start_ts` 拟合冻结 `theta` | `src/parking_ab_arbiter/occupancy_cuped_eval/cuped_evaluator.py:68` | `tests/test_occupancy_cuped_eval.py::TestOccupancyCupedEval::test_cuped_no_post_treatment_or_future_leakage` |
 | 空集与零正样本安全评测 | 冷门时段出现空桶或零转化率实验分桶；直觉处理易导致：计算转化率提升或方差缩减比时触发 `0/0` 异常或输出 `NaN` | 显式区分 `EMPTY_CONTROL_OR_TREATMENT` 与 `ZERO_CONVERSION_BUCKET` 状态码 | `src/parking_ab_arbiter/occupancy_cuped_eval/cuped_evaluator.py:122` | `tests/test_occupancy_cuped_eval.py::TestOccupancyCupedEval::test_zero_conversion_and_constant_covariate_safe_degradation` |
 | 版本与参数变更缓存自动失效 | 实验层依赖成环或熔断触发后下游仍复用旧分流/CUPED缓存；直觉处理易导致：熔断回切后因旧缓存命中继续把车主分流到故障实验组 | 三色 DFS 检测层间依赖环；熔断更新 `(edition_id, config_hash)` 并同步清空三模块缓存 | `src/parking_ab_arbiter/parking_exp_registry/exp_wal.py:26` | `tests/test_e2e_pipeline.py::TestEndToEndPipeline::test_degraded_jam_surge_cross_module_propagation` |
+| 单库超时的分层归因与爆炸半径 | 单库寻位超时仅命中一层时全层统切基线会压住策略叠加却误伤无关正交实验；沿依赖链精准熔断缩小影响面却可能残留旧层结论；直觉处理易导致：要么全库实验被一刀切，要么下游继续消费故障层旧结论 | 超时变体可唯一归因单层时只封源层及反向依赖闭包（`LAYER_SCOPED`）；跨层或未知变体无法独立归因时回切整库基线（`GARAGE_WIDE`），每层裁决带 `breaker_scope` 与源层标记 | `src/parking_ab_arbiter/queue_jam_breaker/jam_breaker.py:126` | `tests/test_layered_breaker_recovery.py::TestLayerAttributionAndBlastRadius` |
+| 熔断状态崩溃续接与多车库局部解封 | 服务中断后熔断器失忆重新放行故障变体，或冷却计时丢失导致永久锁死；多车库并发熔断下整库恢复会连坐解封仍拥堵车库；直觉处理易导致：内存态状态机重启归零、多车库覆盖互相覆盖 | 每车库状态机与绝对冷却锚点持久化至 SQLite WAL 并在启动时水合；版本快照按车库保存独立 `GarageBreakerOverlay`，局部恢复只删该车库覆盖；提供只读回读接口输出各层生效策略与熔断版次 | `src/parking_ab_arbiter/queue_jam_breaker/breaker_state_store.py:18` `src/parking_ab_arbiter/parking_exp_registry/service.py:113` | `tests/test_layered_breaker_recovery.py::TestDurableRecoveryAndMultiGarageIsolation` |
 
 ## 4. 核心不变式与一致性约束
 
@@ -43,6 +45,9 @@
 - 数值精度对账：LogSumExp 误差相对 50 位精度 `Decimal` 参考值 `< 1e-9`；高偏移 Welford 均值/方差/协方差相对 `Decimal` 双趟参考值 `< 1e-10`；`df=2` 卡方生存函数相对闭式解 `exp(-x/2)` 误差 `< 1e-10`。
 - 防穿越不变量：修改任何 `period == "post"` 或 `ts >= experiment_start_ts` 的样本，拟合得到的 `theta` 与 `pre_mean_x` 逐位不变。
 - 跨模块熔断传播：当 `queue_jam_breaker` 触发 `OPEN` 状态时，`parking_exp_registry` 生成新 `(edition_id, config_hash)` 并在同一事务链上清空 `lot_layer_router`、`driver_salt_bucketer` 与 `occupancy_cuped_eval` 缓存，受影响车库后续请求 100% 路由至基线并记入 `parking_ab_ledger`。
+- 分层熔断归因不变量：单层可独立归因时熔断集合恒等于 `{源层} ∪ 反向依赖闭包`，该集合外的正交层在同一车库仍按窗口实验分流；无法独立归因时熔断集合恒等于该车库全部层。路由缓存键包含熔断范围签名，层熔断裁决不可能命中熔断前缓存。
+- 崩溃续接与多车库隔离不变量：重建服务后每车库状态与 `tripped_at` 冷却锚点逐位恢复，冷却窗口内健康遥测不得提前解封；多车库覆盖在版本快照中按车库独立存储，任一车库恢复不得改变其他仍熔断车库的覆盖。
+- 回读一致性不变量：`readback_layer_strategies` 与 HTTP `GET /api/v1/parking/breaker/readback` 直接派生自当前生效版本快照，输出的 `(edition_id, version, config_hash)` 与路由、分桶实际使用的缓存键完全一致。
 
 ## 5. 运行边界与非目标范围
 

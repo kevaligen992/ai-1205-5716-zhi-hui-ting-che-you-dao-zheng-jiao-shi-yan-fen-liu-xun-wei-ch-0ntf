@@ -24,6 +24,7 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "GET", "path": "/healthz", "module": "core", "description": "Service liveness and active edition hash"},
     {"method": "GET", "path": "/routes", "module": "core", "description": "Machine-readable API route index"},
     {"method": "GET", "path": "/api/v1/parking/registry/editions", "module": "parking_exp_registry", "description": "List WAL experiment editions"},
+    {"method": "GET", "path": "/api/v1/parking/breaker/readback", "module": "queue_jam_breaker", "description": "Read back per-layer effective strategies and breaker edition/version"},
     {"method": "GET", "path": "/api/v1/parking/ledger/records", "module": "parking_ab_ledger", "description": "Fetch recent verdicts, breaker events, and reconciliation"},
     {"method": "POST", "path": "/api/v1/parking/route", "module": "lot_layer_router", "description": "Arbitrate orthogonal layer plan and salted bucket verdict"},
     {"method": "POST", "path": "/api/v1/parking/bucket", "module": "driver_salt_bucketer", "description": "Assign deterministic Hamilton-conserved salted slot"},
@@ -106,6 +107,17 @@ class ParkingArbiterHandler(BaseHTTPRequestHandler):
                 if path == "/api/v1/parking/registry/editions":
                     editions = [asdict(ed) for ed in self.server.pipeline.registry.list_editions()]
                     self._send_json(HTTPStatus.OK, {"editions": editions})
+                    return
+                if path == "/api/v1/parking/breaker/readback":
+                    query = urlparse(self.path).query
+                    garage_id = None
+                    if query:
+                        params = dict(qc.split("=", 1) for qc in query.split("&") if "=" in qc)
+                        garage_id = params.get("garage_id")
+                    readback = self.server.pipeline.readback_layer_strategies(
+                        garage_id=garage_id
+                    )
+                    self._send_json(HTTPStatus.OK, readback)
                     return
                 if path == "/api/v1/parking/ledger/records":
                     self._send_json(

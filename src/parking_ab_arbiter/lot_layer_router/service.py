@@ -7,6 +7,7 @@ from typing import Any
 from parking_ab_arbiter.core import ParkingArbiterError
 
 from .contracts import (
+    GarageLayerBreaker,
     GarageOverrideRule,
     LayerRouteDecision,
     LayerScheduleWindow,
@@ -99,6 +100,7 @@ class LotLayerRouterService:
         breaker_tripped: bool = False,
         breaker_garages: tuple[str, ...] = (),
         breaker_baseline: str | None = None,
+        garage_breaker_scopes: dict[str, GarageLayerBreaker] | None = None,
     ) -> RouteArbitrationPlan:
         """Compute deterministic orthogonal layer decisions for one request."""
         requested_key = (edition_id, config_hash)
@@ -107,6 +109,18 @@ class LotLayerRouterService:
 
         layers_map, rules = _parse_policy_layers(policy_payload)
         decisions: dict[str, LayerRouteDecision] = {}
+        garage_breaker = (
+            garage_breaker_scopes.get(request.garage_id)
+            if garage_breaker_scopes
+            else None
+        )
+        # Cache keys include the breaker scope signature so a layer-scoped seal
+        # can never be served from a pre-breaker cached experiment decision.
+        breaker_cache_sig = (
+            (garage_breaker.breaker_scope, garage_breaker.sealed_layers)
+            if garage_breaker is not None
+            else (None, ())
+        )
 
         for layer_id in request.requested_layers:
             if layer_id not in layers_map:
@@ -122,6 +136,7 @@ class LotLayerRouterService:
                 request.garage_id,
                 request.is_ev,
                 request.request_ts,
+                breaker_cache_sig,
             )
             cached = self._route_cache.get(cache_key)
             if cached is not None:
@@ -137,6 +152,8 @@ class LotLayerRouterService:
                     winning_rule_id=cached.winning_rule_id,
                     superseded_rule_ids=cached.superseded_rule_ids,
                     cache_hit=True,
+                    breaker_scope=cached.breaker_scope,
+                    sealed_origin_layer=cached.sealed_origin_layer,
                 )
                 continue
 
@@ -149,17 +166,23 @@ class LotLayerRouterService:
                 breaker_tripped=breaker_tripped,
                 breaker_garages=breaker_garages,
                 breaker_baseline=breaker_baseline,
+                garage_breaker=garage_breaker,
             )
             self._route_cache[cache_key] = decision
             decisions[layer_id] = decision
 
+        breaker_active = (
+            garage_breaker is not None
+            or (
+                breaker_tripped
+                and (not breaker_garages or request.garage_id in breaker_garages)
+            )
+        )
         return RouteArbitrationPlan(
             request_id=request.request_id,
             driver_id=request.driver_id,
             edition_id=edition_id,
             config_hash=config_hash,
-            breaker_active=breaker_tripped and (
-                not breaker_garages or request.garage_id in breaker_garages
-            ),
+            breaker_active=breaker_active,
             layer_decisions=decisions,
         )

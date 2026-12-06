@@ -8,9 +8,16 @@
 2. `lot_layer_router`：接收 `ParkingTrafficRequest`，按层分别检查熔断覆盖、`GarageOverrideRule` 优先级仲裁与半开区间时间窗 `[start_ts, end_ts)`，输出 `RouteArbitrationPlan`。
 3. `driver_salt_bucketer`：接收各层 `WeightedVariantInput` 与 `salt`，通过 Hamilton 最大余额法构建连续整数槽表 `LayerSlotMap`，并以 SHA-256 计算确定性槽位 `slot_index ∈ [0, total_slots)`。
 4. `parking_srm_checker`：接收 `BucketObservation`（支持显式权重或极端对数几率 `expected_logit`），输出 Pearson $\chi^2$、$G$ 统计量及生存函数 $p$ 值。
-5. `queue_jam_breaker`：接收 `GateTelemetryEvent` 序列，计算单趟 Welford 排队时延统计与超时率，执行迟滞状态机（`CLOSED -> OPEN -> HALF_OPEN -> CLOSED`）并在状态切换时签发 `CacheInvalidationDirective`。
+5. `queue_jam_breaker`：接收 `GateTelemetryEvent` 序列，计算单趟 Welford 排队时延统计与超时率，执行迟滞状态机（`CLOSED -> OPEN -> HALF_OPEN -> CLOSED`）并在状态切换时签发 `CacheInvalidationDirective`。每车库运行时（状态、绝对冷却锚点、爆炸半径）写入 SQLite WAL 表 `breaker_runtime_states`，服务中断后按同一数据库续接，不重置冷却、不永久锁死。
 6. `occupancy_cuped_eval`：接收 `CupedObservationRecord` 面板，仅从实验前时间窗拟合 `theta` 与 `pre_mean_x`，输出 `CupedComparisonResult`。
 7. `parking_ab_ledger`：以幂等键 `(request_id, layer_id, edition_id, config_hash)` 与 `event_key` 持久化裁决、熔断事件及统计审计记录，支持只读挂载场景自动回退到可写临时目录。
+
+### 1.1 寻位超时分层归因与熔断爆炸半径
+
+- 熔断触发时先做超时归因：把超时事件的 `active_variant` 通过策略变体索引映射到正交层。
+- 全部超时变体唯一归属同一层且均为已知变体时，判定 `TIMEOUT_SURGE_LAYER_ATTRIBUTED`，采用 `LAYER_SCOPED`：仅封源层与其传递下游闭包（沿 `depends_on` 反向可达的全部层），无关正交层与无关车库继续实验。
+- 超时跨多层（`TIMEOUT_SURGE_MULTI_LAYER`）、出现未知变体（`TIMEOUT_SURGE_UNATTRIBUTED`）或无超时证据时，禁止输出可能残留旧层结论的局部熔断，回退 `GARAGE_WIDE`：该车库全部层统切基线。
+- 每车库熔断覆盖 `GarageBreakerOverlay(garage_id, state, breaker_scope, sealed_layers, origin_layer, ...)` 进入版本快照与 `config_hash`；多车库并发时按车库独立维护，局部解封只移除该车库覆盖，仍熔断车库保持密封，禁止连坐。
 
 ## 2. 核心数学公式与数值容限
 
@@ -52,3 +59,8 @@
 | `ZERO_VARIANCE_UNADJUSTED` | `occupancy_cuped_eval` | 前周期协变量方差 $\le \varepsilon$，强制 $\theta=0$ 退回未调整差值 |
 | `LAYER_DEPENDENCY_CYCLE` | `parking_exp_registry` | 实验层 `depends_on` 存在环依赖，拒绝发布版本 |
 | `STALE_EDITION_VERSION` | `parking_exp_registry` | 乐观锁版本号过期，拒绝陈旧提交覆盖 |
+| `TIMEOUT_SURGE_LAYER_ATTRIBUTED` | `queue_jam_breaker` | 超时全部可唯一归因到单层，执行 `LAYER_SCOPED` 源层+下游闭包熔断 |
+| `TIMEOUT_SURGE_MULTI_LAYER` | `queue_jam_breaker` | 超时跨多个正交层无法独立归因，回切该车库整库基线 |
+| `TIMEOUT_SURGE_UNATTRIBUTED` | `queue_jam_breaker` | 存在未知超时变体或无超时证据，拒绝局部归因，回切整库基线 |
+| `BREAKER_PARTIAL_RECOVERY` | `queue_jam_breaker` | 多车库并发熔断下部分车库恢复、其余仍熔断，执行局部解封不连坐 |
+| `EMPTY_TELEMETRY_HOLD` | `queue_jam_breaker` | 无遥测输入，保持当前熔断/冷却状态不做迁移 |

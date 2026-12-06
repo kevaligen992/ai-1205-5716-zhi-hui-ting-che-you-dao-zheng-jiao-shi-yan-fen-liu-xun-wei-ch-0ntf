@@ -5,6 +5,7 @@ from __future__ import annotations
 from parking_ab_arbiter.core import ParkingArbiterError
 
 from .contracts import (
+    GarageLayerBreaker,
     GarageOverrideRule,
     LayerRouteDecision,
     LayerScheduleWindow,
@@ -85,10 +86,33 @@ def resolve_layer_decision(
     breaker_tripped: bool,
     breaker_garages: tuple[str, ...],
     breaker_baseline: str | None = None,
+    garage_breaker: GarageLayerBreaker | None = None,
 ) -> LayerRouteDecision:
     """Resolve one orthogonal layer under breaker state, override rules, and schedule window."""
-    if breaker_tripped and (not breaker_garages or request.garage_id in breaker_garages):
-        forced = breaker_baseline if layer.layer_id == "lot_ranking_layer" and breaker_baseline else layer.baseline_variant
+    layer_sealed = False
+    breaker_scope: str | None = None
+    sealed_origin: str | None = None
+    if garage_breaker is not None and garage_breaker.seals_layer(layer.layer_id):
+        layer_sealed = True
+        breaker_scope = garage_breaker.breaker_scope
+        sealed_origin = garage_breaker.origin_layer
+    elif (
+        garage_breaker is None
+        and breaker_tripped
+        and (not breaker_garages or request.garage_id in breaker_garages)
+    ):
+        layer_sealed = True
+        breaker_scope = "GARAGE_WIDE"
+
+    if layer_sealed:
+        if breaker_scope == "LAYER_SCOPED":
+            forced = layer.baseline_variant
+        else:
+            forced = (
+                breaker_baseline
+                if layer.layer_id == "lot_ranking_layer" and breaker_baseline
+                else layer.baseline_variant
+            )
         return LayerRouteDecision(
             layer_id=layer.layer_id,
             salt=layer.salt,
@@ -101,6 +125,8 @@ def resolve_layer_decision(
             winning_rule_id="circuit_breaker_guard",
             superseded_rule_ids=(),
             cache_hit=False,
+            breaker_scope=breaker_scope,
+            sealed_origin_layer=sealed_origin,
         )
 
     winner, superseded = arbitrate_override_rules(rules, request, layer.layer_id)

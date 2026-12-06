@@ -1,6 +1,7 @@
 """Orthogonal parking experiment layer router subpackage."""
 
 from .contracts import (
+    GarageLayerBreaker,
     GarageOverrideRule,
     LayerRouteDecision,
     LayerScheduleWindow,
@@ -12,6 +13,7 @@ from .contracts import (
 from .service import LotLayerRouterService
 
 __all__ = [
+    "GarageLayerBreaker",
     "GarageOverrideRule",
     "LayerRouteDecision",
     "LayerScheduleWindow",

@@ -52,6 +52,16 @@ def build_parser() -> argparse.ArgumentParser:
     ledger_p = subparsers.add_parser("ledger", help="Inspect ledger reconciliation summary.")
     ledger_p.add_argument("--limit", type=int, default=20)
 
+    readback_p = subparsers.add_parser(
+        "readback",
+        help="Read back effective per-layer strategies and breaker edition/version.",
+    )
+    readback_p.add_argument(
+        "--garage-id",
+        default=None,
+        help="Optional garage id; defaults to every garage currently carrying a breaker overlay.",
+    )
+
     serve_p = subparsers.add_parser("serve", help="Start HTTP API server.")
     serve_p.add_argument("--host", default="0.0.0.0")
     serve_p.add_argument("--port", type=int, default=8000)
@@ -115,6 +125,8 @@ def run_cli(argv: list[str] | None = None) -> int:
             "reconciliation": asdict(pipeline.ledger.reconcile()),
             "recent": pipeline.ledger.list_recent(limit=args.limit),
         }
+    elif args.command == "readback":
+        payload = pipeline.readback_layer_strategies(garage_id=args.garage_id)
     else:
         parser.error(f"Unknown command: {args.command}")
         return 2

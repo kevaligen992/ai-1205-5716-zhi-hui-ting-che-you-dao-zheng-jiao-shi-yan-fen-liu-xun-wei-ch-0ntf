@@ -14,6 +14,7 @@ from parking_ab_arbiter.driver_salt_bucketer import (
     WeightedVariantInput,
 )
 from parking_ab_arbiter.lot_layer_router import (
+    GarageLayerBreaker,
     LotLayerRouterService,
     ParkingTrafficRequest,
 )
@@ -31,6 +32,8 @@ from parking_ab_arbiter.parking_ab_ledger import (
 from parking_ab_arbiter.parking_exp_registry import (
     ExperimentEditionSnapshot,
     ParkingExpRegistryService,
+    build_variant_layer_index,
+    extract_layer_dependency_index,
 )
 from parking_ab_arbiter.parking_srm_checker import (
     BucketObservation,
@@ -41,6 +44,7 @@ from parking_ab_arbiter.queue_jam_breaker import (
     BreakerEvaluationResult,
     BreakerThresholds,
     GateTelemetryEvent,
+    GarageBreakerRuntime,
     QueueJamBreakerService,
 )
 
@@ -93,7 +97,8 @@ class ParkingAbPipeline:
                 queue_z_trip=float(brk_cfg.get("queue_z_trip", 2.5)),
                 min_observations=int(brk_cfg.get("min_observations", 8)),
                 cooldown_seconds=int(brk_cfg.get("cooldown_seconds", 300)),
-            )
+            ),
+            db_path=db_path,
         )
         self.cuped_eval = OccupancyCupedEvalService(
             min_pre_samples=int(cup_cfg.get("min_pre_samples", 4)),
@@ -101,6 +106,61 @@ class ParkingAbPipeline:
         )
         self.ledger = ParkingAbLedgerService(db_path=db_path)
         self._ensure_initial_edition()
+        # Policy-derived attribution indexes are immutable until a new policy
+        # edition is published, so cache them once.
+        self._layer_dependency_index = extract_layer_dependency_index(self.policy_payload)
+        self._variant_layer_index = build_variant_layer_index(self.policy_payload)
+        self._hydrate_breaker_from_active_edition()
+
+    def _hydrate_breaker_from_active_edition(self) -> None:
+        """Reconcile durable breaker runtimes with the active edition overlay.
+
+        After a service interruption the SQLite breaker state table already
+        carries OPEN/HALF_OPEN runtimes and cooldown anchors. If an older
+        database lacks that table but the active edition still records breaker
+        overlays, rebuild the runtime in-memory view from the edition so routing
+        cannot silently resume faulty experiment layers.
+        """
+        if self.jam_breaker.all_runtimes():
+            return
+        edition = self.registry.get_active_edition()
+        if edition is None:
+            return
+        rebuilt: dict[str, GarageBreakerRuntime] = {}
+        for overlay in edition.breaker_overlay.garage_overlays:
+            if overlay.state == "CLOSED":
+                continue
+            rebuilt[overlay.garage_id] = GarageBreakerRuntime(
+                garage_id=overlay.garage_id,
+                state=overlay.state,
+                tripped_at=overlay.tripped_at,
+                breaker_scope=overlay.breaker_scope,
+                origin_layer=overlay.origin_layer,
+                sealed_layers=tuple(overlay.sealed_layers),
+                reason=overlay.reason,
+                updated_ts=overlay.tripped_at,
+            )
+        if rebuilt:
+            self.jam_breaker.hydrate(rebuilt)
+
+    def _garage_breaker_scopes(
+        self,
+        edition: ExperimentEditionSnapshot,
+    ) -> dict[str, GarageLayerBreaker]:
+        """Project durable garage overlays onto the router's per-garage contract."""
+        scopes: dict[str, GarageLayerBreaker] = {}
+        for overlay in edition.breaker_overlay.garage_overlays:
+            if overlay.state == "CLOSED":
+                continue
+            scopes[overlay.garage_id] = GarageLayerBreaker(
+                garage_id=overlay.garage_id,
+                breaker_scope=overlay.breaker_scope,
+                sealed_layers=tuple(overlay.sealed_layers),
+                origin_layer=overlay.origin_layer,
+                forced_baseline=overlay.forced_baseline,
+                reason=overlay.reason,
+            )
+        return scopes
 
     def _ensure_initial_edition(self) -> ExperimentEditionSnapshot:
         active = self.registry.get_active_edition()
@@ -138,6 +198,7 @@ class ParkingAbPipeline:
     def dispatch_request(self, request: ParkingTrafficRequest) -> dict[str, Any]:
         """Route one driver request across orthogonal layers, assign slots, and log to ledger."""
         edition = self.active_edition()
+        garage_scopes = self._garage_breaker_scopes(edition)
         plan = self.router.route_request(
             request=request,
             policy_payload=edition.policy_payload,
@@ -146,6 +207,7 @@ class ParkingAbPipeline:
             breaker_tripped=edition.breaker_overlay.tripped,
             breaker_garages=edition.breaker_overlay.affected_garages,
             breaker_baseline=edition.breaker_overlay.forced_baseline,
+            garage_breaker_scopes=garage_scopes,
         )
         assignments: dict[str, DriverBucketAssignment] = {}
         for layer_id, decision in plan.layer_decisions.items():
@@ -195,6 +257,8 @@ class ParkingAbPipeline:
                     "winning_rule_id": plan.layer_decisions[lid].winning_rule_id,
                     "superseded_rule_ids": list(plan.layer_decisions[lid].superseded_rule_ids),
                     "window_id": plan.layer_decisions[lid].window_id,
+                    "breaker_scope": plan.layer_decisions[lid].breaker_scope,
+                    "sealed_origin_layer": plan.layer_decisions[lid].sealed_origin_layer,
                 }
                 for lid in plan.layer_decisions
             },
@@ -205,7 +269,13 @@ class ParkingAbPipeline:
         events: list[GateTelemetryEvent],
         now_ts: int | None = None,
     ) -> dict[str, Any]:
-        """Evaluate queue-jam breaker; on state change commit new edition and flush caches."""
+        """Evaluate queue-jam breaker; on state change commit new edition and flush caches.
+
+        Multi-garage runs are isolated: a garage recovering to CLOSED is removed
+        from the durable overlay while still-tripped garages keep their seals,
+        and every breaker transition bumps the edition/config hash so stale
+        layer conclusions and downstream caches cannot survive.
+        """
         edition = self.active_edition()
         eval_ts = now_ts if now_ts is not None else (max((e.ts for e in events), default=0))
         result: BreakerEvaluationResult = self.jam_breaker.evaluate_telemetry(
@@ -214,21 +284,19 @@ class ParkingAbPipeline:
             config_hash=edition.config_hash,
             forced_baseline=edition.baseline_variant,
             now_ts=eval_ts,
+            variant_to_layer=self._variant_layer_index,
+            layer_depends_on=self._layer_dependency_index,
         )
         evicted_counts: dict[str, int] = {}
         new_edition = edition
 
         if result.invalidation_directive is not None:
             directive = result.invalidation_directive
-            if result.state == "OPEN":
-                commit = self.registry.apply_breaker_override(
-                    affected_garages=directive.affected_garages,
-                    reason=directive.trigger_reason,
-                    forced_baseline=directive.forced_baseline,
-                    tripped_at=eval_ts,
-                )
-            else:
-                commit = self.registry.clear_breaker_override(cleared_at=eval_ts)
+            commit = self.registry.sync_garage_breaker_overlays(
+                runtimes=result.garage_runtimes,
+                reason=directive.trigger_reason,
+                event_ts=eval_ts,
+            )
             new_edition = commit.edition
             evicted_counts = self.propagate_invalidation(
                 new_edition=new_edition,
@@ -248,6 +316,19 @@ class ParkingAbPipeline:
                 )
             )
 
+        garage_overlay_view = {
+            gid: {
+                "state": runtime.state,
+                "breaker_scope": runtime.breaker_scope,
+                "origin_layer": runtime.origin_layer,
+                "sealed_layers": list(runtime.sealed_layers),
+                "attributed_layers": list(runtime.attributed_layers),
+                "unattributed_variants": list(runtime.unattributed_variants),
+                "tripped_at": runtime.tripped_at,
+                "reason": runtime.reason,
+            }
+            for gid, runtime in result.garage_runtimes.items()
+        }
         return {
             "previous_edition_id": edition.edition_id,
             "active_edition_id": new_edition.edition_id,
@@ -256,8 +337,68 @@ class ParkingAbPipeline:
             "status_code": result.status_code,
             "tripped_garages": list(result.tripped_garages),
             "recovered_garages": list(result.recovered_garages),
+            "transitioned_garages": list(result.transitioned_garages),
+            "garage_breaker_scopes": garage_overlay_view,
             "evicted_cache_entries": evicted_counts,
             "garage_stats": {gid: asdict(st) for gid, st in result.garage_stats.items()},
+        }
+
+    def readback_layer_strategies(
+        self,
+        garage_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Read back effective per-layer strategy and breaker edition for garages.
+
+        The readback is derived from the durable active edition overlay rather
+        than a live routing decision, so it never mutates breaker state and
+        always reports the exact (edition_id, config_hash) currently governing
+        traffic.
+        """
+        edition = self.active_edition()
+        overlays = {
+            overlay.garage_id: overlay
+            for overlay in edition.breaker_overlay.garage_overlays
+            if overlay.state != "CLOSED"
+        }
+        layer_ids = [
+            str(layer["layer_id"]) for layer in edition.policy_payload.get("layers", [])
+        ]
+        garage_ids = sorted(overlays) if garage_id is None else [garage_id]
+
+        garages_view: dict[str, Any] = {}
+        for gid in garage_ids:
+            overlay = overlays.get(gid)
+            layer_view = {}
+            for layer_id in layer_ids:
+                sealed = overlay is not None and overlay.is_layer_sealed(layer_id)
+                layer_view[layer_id] = {
+                    "effective_mode": "BASELINE_FALLBACK" if sealed else "EXPERIMENT_LIVE",
+                    "decision_status": (
+                        "CIRCUIT_BREAKER_BASELINE" if sealed else "SCHEDULED_EXPERIMENT_SPLIT"
+                    ),
+                    "breaker_scope": overlay.breaker_scope if sealed else None,
+                    "sealed_origin_layer": overlay.origin_layer if sealed else None,
+                    "sealed_via_dependency": (
+                        sealed
+                        and overlay is not None
+                        and overlay.breaker_scope == "LAYER_SCOPED"
+                        and layer_id != overlay.origin_layer
+                    ),
+                }
+            garages_view[gid] = {
+                "breaker_state": overlay.state if overlay is not None else "CLOSED",
+                "breaker_scope": overlay.breaker_scope if overlay is not None else None,
+                "sealed_layers": list(overlay.sealed_layers) if overlay is not None else [],
+                "layers": layer_view,
+            }
+
+        return {
+            "edition_id": edition.edition_id,
+            "edition_version": edition.version,
+            "config_hash": edition.config_hash,
+            "breaker_tripped": edition.breaker_overlay.tripped,
+            "forced_baseline": edition.baseline_variant,
+            "garages": garages_view,
         }
 
     def run_srm_audit(

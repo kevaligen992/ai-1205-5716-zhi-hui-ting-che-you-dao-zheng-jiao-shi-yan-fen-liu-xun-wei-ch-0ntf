@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import math
+from typing import Mapping
 
 from parking_ab_arbiter.core import ParkingArbiterError
 
 from .contracts import (
+    BREAKER_SCOPE_GARAGE_WIDE,
+    BREAKER_SCOPE_LAYER,
     BreakerThresholds,
     GarageQueueStats,
     GateTelemetryEvent,
+    TimeoutAttribution,
 )
 
 
@@ -122,3 +126,102 @@ def evaluate_garage_transition(
     if recover_condition:
         return "CLOSED", 0, True
     return "HALF_OPEN", tripped_at, False
+
+
+def compute_downstream_closure(
+    origin_layer: str,
+    layer_depends_on: Mapping[str, tuple[str, ...]],
+) -> tuple[str, ...]:
+    """Return the origin layer plus every layer transitively depending on it.
+
+    Layer dependency edges are declared as ``layer -> depends_on``; the blast
+    radius of sealing a layer is that layer itself plus all transitive reverse
+    dependents, because every downstream layer may still consume its outputs.
+    """
+    if origin_layer not in layer_depends_on:
+        raise ParkingArbiterError(
+            "UNKNOWN_LAYER_DEPENDENCY",
+            f"Origin layer '{origin_layer}' is not defined in the policy DAG.",
+        )
+    reverse_adj: dict[str, list[str]] = {layer: [] for layer in layer_depends_on}
+    for layer, deps in layer_depends_on.items():
+        for dep in deps:
+            if dep not in reverse_adj:
+                raise ParkingArbiterError(
+                    "UNKNOWN_LAYER_DEPENDENCY",
+                    f"Layer '{layer}' depends on undefined layer '{dep}'.",
+                )
+            reverse_adj[dep].append(layer)
+
+    sealed: set[str] = set()
+    stack = [origin_layer]
+    while stack:
+        current = stack.pop()
+        if current in sealed:
+            continue
+        sealed.add(current)
+        stack.extend(reverse_adj.get(current, ()))
+    return tuple(sorted(sealed))
+
+
+def attribute_timeout_surge(
+    garage_id: str,
+    events: list[GateTelemetryEvent],
+    variant_to_layer: Mapping[str, str],
+    layer_depends_on: Mapping[str, tuple[str, ...]],
+) -> TimeoutAttribution:
+    """Attribute garage timeouts to orthogonal layers and decide the breaker scope.
+
+    - Every timeout event must map to exactly one known policy layer.
+    - A single attributed layer allows a precise LAYER_SCOPED seal covering the
+      origin layer and its transitive downstream closure.
+    - Multiple attributed layers, unmapped timeout variants, or no timeout
+      evidence at all force a conservative GARAGE_WIDE baseline rollback so no
+      stale experiment conclusion can survive an ambiguous jam.
+    """
+    timeout_variants = sorted({ev.active_variant for ev in events if ev.timed_out})
+    if not timeout_variants:
+        return TimeoutAttribution(
+            garage_id=garage_id,
+            timeout_events=0,
+            attributed_layers=(),
+            unattributed_variants=(),
+            breaker_scope=BREAKER_SCOPE_GARAGE_WIDE,
+            reason_code="TIMEOUT_SURGE_UNATTRIBUTED",
+        )
+
+    attributed: set[str] = set()
+    unattributed: list[str] = []
+    for variant in timeout_variants:
+        layer = variant_to_layer.get(variant)
+        if layer is None or layer not in layer_depends_on:
+            unattributed.append(variant)
+        else:
+            attributed.add(layer)
+
+    if unattributed or len(attributed) != 1:
+        return TimeoutAttribution(
+            garage_id=garage_id,
+            timeout_events=sum(1 for ev in events if ev.timed_out),
+            attributed_layers=tuple(sorted(attributed)),
+            unattributed_variants=tuple(unattributed),
+            breaker_scope=BREAKER_SCOPE_GARAGE_WIDE,
+            reason_code=(
+                "TIMEOUT_SURGE_MULTI_LAYER"
+                if len(attributed) > 1
+                else "TIMEOUT_SURGE_UNATTRIBUTED"
+            ),
+        )
+
+    origin_layer = next(iter(attributed))
+    sealed_layers = compute_downstream_closure(origin_layer, layer_depends_on)
+    return TimeoutAttribution(
+        garage_id=garage_id,
+        timeout_events=sum(1 for ev in events if ev.timed_out),
+        attributed_layers=(origin_layer,),
+        unattributed_variants=(),
+        breaker_scope=BREAKER_SCOPE_LAYER,
+        reason_code="TIMEOUT_SURGE_LAYER_ATTRIBUTED",
+        origin_layer=origin_layer,
+        sealed_layers=sealed_layers,
+    )

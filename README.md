@@ -15,17 +15,24 @@ src/parking_ab_arbiter/
 ├── lot_layer_router/       # M1 正交实验层半开时间窗 [start, end) 与优先级覆写仲裁
 ├── driver_salt_bucketer/   # M2 SHA-256 独立加盐分桶与 Hamilton 最大余额槽位守恒
 ├── parking_srm_checker/    # M3 LogSumExp 稳定概率归一化、Pearson 卡方与二项 SRM 检验
-├── queue_jam_breaker/      # M4 Welford 在线队列监控与迟滞状态机熔断指令签发
+├── queue_jam_breaker/      # M4 Welford 在线队列监控、分层归因熔断与 SQLite WAL 崩溃续接
 ├── occupancy_cuped_eval/   # M5 Welford 二元 CUPED 拟合（严禁后周期/未来数据穿越）
 ├── parking_ab_ledger/      # M7 不可变幂等分流裁决与熔断事件审计账本
 ├── pipeline.py             # 跨模块编排与缓存失效传播协调器
-├── cli.py                  # 结构化 CLI 子命令 (demo / degraded / route / srm / ledger / serve)
+├── cli.py                  # 结构化 CLI 子命令 (demo / degraded / route / srm / ledger / readback / serve)
 └── server.py               # ThreadingHTTPServer 纯 JSON API (/healthz, /routes, /api/v1/parking/...)
 ```
 
+## 分层熔断与异常恢复语义
+
+- **精准熔断（`LAYER_SCOPED`）**：单库寻位超时全部可唯一归因到一个正交层时，只封源层及沿 `depends_on` 反向可达的传递下游闭包，无关正交层与无关车库继续实验，避免全层统切基线误伤。
+- **整库回切（`GARAGE_WIDE`）**：超时跨多层、出现未知变体或无超时证据、无法单层独立归因时，该车库全部层回切基线，杜绝残留旧层结论。
+- **崩溃续接**：每车库 `CLOSED/OPEN/HALF_OPEN` 状态、绝对冷却锚点 `tripped_at` 与爆炸半径持久化在 SQLite WAL；服务重建后按库水合，冷却窗口内不提前解封，也不会失忆锁死。
+- **多车库局部解封**：各车库覆盖独立保存在版本快照中，一个车库恢复只移除其自身覆盖，仍熔断的车库保持密封（状态码 `BREAKER_PARTIAL_RECOVERY`），不连坐。
+
 ## 快速运行
 
-### 1. 运行全量单元测试（49 条测试）
+### 1. 运行全量单元测试（63 条测试）
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
@@ -56,6 +63,7 @@ docker compose up --build
 - `GET /healthz`：健康检查与当前激活 `edition_id` / `config_hash` / 熔断状态
 - `GET /routes`：机器可读端点目录
 - `GET /api/v1/parking/registry/editions`：查询 WAL 实验版本历史
+- `GET /api/v1/parking/breaker/readback?garage_id=...`：回读各层生效策略（实验/基线）、熔断范围与当前熔断版次 `(edition_id, version, config_hash)`
 - `GET /api/v1/parking/ledger/records`：查询裁决账本、熔断事件与对账快照
 - `POST /api/v1/parking/route`：执行正交实验层路由与加盐分桶裁决
 - `POST /api/v1/parking/bucket`：直接验证指定层权重槽表分配与车主分桶
