@@ -1,0 +1,37 @@
+{
+  "dataset_name": "garage_telemetry_bursts_20261205",
+  "normal_telemetry": [
+    {"garage_id": "garage_west_1", "ts": 1764925000, "dwell_ms": 4120.0, "timed_out": false, "active_variant": "rank_walking_time_v2"},
+    {"garage_id": "garage_west_1", "ts": 1764925010, "dwell_ms": 4380.0, "timed_out": false, "active_variant": "rank_turnover_aware_v3"},
+    {"garage_id": "garage_west_1", "ts": 1764925020, "dwell_ms": 4610.0, "timed_out": false, "active_variant": "baseline_nearest_bay"},
+    {"garage_id": "garage_west_1", "ts": 1764925030, "dwell_ms": 4290.0, "timed_out": false, "active_variant": "rank_walking_time_v2"},
+    {"garage_id": "garage_west_1", "ts": 1764925040, "dwell_ms": 4450.0, "timed_out": false, "active_variant": "rank_turnover_aware_v3"},
+    {"garage_id": "garage_west_1", "ts": 1764925050, "dwell_ms": 4180.0, "timed_out": false, "active_variant": "baseline_nearest_bay"},
+    {"garage_id": "garage_west_1", "ts": 1764925060, "dwell_ms": 4520.0, "timed_out": false, "active_variant": "rank_walking_time_v2"},
+    {"garage_id": "garage_west_1", "ts": 1764925070, "dwell_ms": 4310.0, "timed_out": false, "active_variant": "rank_turnover_aware_v3"},
+    {"garage_id": "garage_west_1", "ts": 1764925080, "dwell_ms": 4490.0, "timed_out": false, "active_variant": "baseline_nearest_bay"},
+    {"garage_id": "garage_west_1", "ts": 1764925090, "dwell_ms": 4270.0, "timed_out": false, "active_variant": "rank_walking_time_v2"}
+  ],
+  "jam_surge_telemetry": [
+    {"garage_id": "garage_plaza_b", "ts": 1764932000, "dwell_ms": 100001.2, "timed_out": true, "active_variant": "rank_turnover_aware_v3"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932010, "dwell_ms": 100002.4, "timed_out": true, "active_variant": "rank_turnover_aware_v3"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932020, "dwell_ms": 100003.1, "timed_out": false, "active_variant": "rank_walking_time_v2"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932030, "dwell_ms": 100001.8, "timed_out": true, "active_variant": "rank_turnover_aware_v3"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932040, "dwell_ms": 100002.9, "timed_out": true, "active_variant": "rank_walking_time_v2"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932050, "dwell_ms": 100002.1, "timed_out": false, "active_variant": "baseline_nearest_bay"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932060, "dwell_ms": 100003.5, "timed_out": true, "active_variant": "rank_turnover_aware_v3"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932070, "dwell_ms": 100001.9, "timed_out": true, "active_variant": "rank_turnover_aware_v3"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932080, "dwell_ms": 100002.7, "timed_out": true, "active_variant": "rank_walking_time_v2"},
+    {"garage_id": "garage_plaza_b", "ts": 1764932090, "dwell_ms": 100002.0, "timed_out": false, "active_variant": "baseline_nearest_bay"}
+  ],
+  "srm_balanced_observations": [
+    {"variant_id": "baseline_nearest_bay", "observed_count": 342, "expected_weight": 0.34},
+    {"variant_id": "rank_walking_time_v2", "observed_count": 329, "expected_weight": 0.33},
+    {"variant_id": "rank_turnover_aware_v3", "observed_count": 329, "expected_weight": 0.33}
+  ],
+  "srm_skewed_observations": [
+    {"variant_id": "baseline_nearest_bay", "observed_count": 510, "expected_weight": 0.34},
+    {"variant_id": "rank_walking_time_v2", "observed_count": 250, "expected_weight": 0.33},
+    {"variant_id": "rank_turnover_aware_v3", "observed_count": 240, "expected_weight": 0.33}
+  ]
+}

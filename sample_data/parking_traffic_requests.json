@@ -1,0 +1,30 @@
+{
+  "dataset_name": "parking_traffic_requests_20261205",
+  "description": "Commercial district parking guidance requests covering boundary timestamps, overlapping overrides, and EV bay routing.",
+  "requests": [
+    {"request_id": "req-001", "driver_id": "drv_1001", "district_id": "rail_hub", "garage_id": "garage_west_1", "request_ts": 1764910000, "is_ev": false},
+    {"request_id": "req-002", "driver_id": "drv_1002", "district_id": "rail_hub", "garage_id": "garage_west_1", "request_ts": 1764910060, "is_ev": true},
+    {"request_id": "req-003", "driver_id": "drv_1003", "district_id": "rail_hub", "garage_id": "garage_east_2", "request_ts": 1764921599, "is_ev": false},
+    {"request_id": "req-004", "driver_id": "drv_1003", "district_id": "rail_hub", "garage_id": "garage_east_2", "request_ts": 1764921600, "is_ev": false},
+    {"request_id": "req-005", "driver_id": "drv_1004", "district_id": "cbd_core", "garage_id": "garage_plaza_a", "request_ts": 1764925200, "is_ev": false},
+    {"request_id": "req-006", "driver_id": "drv_1005", "district_id": "cbd_core", "garage_id": "garage_plaza_b", "request_ts": 1764925260, "is_ev": false},
+    {"request_id": "req-007", "driver_id": "drv_1006", "district_id": "tech_park", "garage_id": "garage_ev_hub_1", "request_ts": 1764925300, "is_ev": true},
+    {"request_id": "req-008", "driver_id": "drv_1007", "district_id": "tech_park", "garage_id": "garage_ev_hub_1", "request_ts": 1764925360, "is_ev": false},
+    {"request_id": "req-009", "driver_id": "drv_1008", "district_id": "rail_hub", "garage_id": "garage_west_1", "request_ts": 1764930000, "is_ev": true},
+    {"request_id": "req-010", "driver_id": "drv_1009", "district_id": "rail_hub", "garage_id": "garage_east_2", "request_ts": 1764930100, "is_ev": false},
+    {"request_id": "req-011", "driver_id": "drv_1010", "district_id": "cbd_core", "garage_id": "garage_plaza_b", "request_ts": 1764930200, "is_ev": true},
+    {"request_id": "req-012", "driver_id": "drv_1011", "district_id": "tech_park", "garage_id": "garage_north_3", "request_ts": 1764930300, "is_ev": false},
+    {"request_id": "req-013", "driver_id": "drv_1012", "district_id": "tech_park", "garage_id": "garage_north_3", "request_ts": 1764930400, "is_ev": true},
+    {"request_id": "req-014", "driver_id": "drv_1013", "district_id": "rail_hub", "garage_id": "garage_west_1", "request_ts": 1764930500, "is_ev": false},
+    {"request_id": "req-015", "driver_id": "drv_1014", "district_id": "cbd_core", "garage_id": "garage_plaza_a", "request_ts": 1764930600, "is_ev": true},
+    {"request_id": "req-016", "driver_id": "drv_1015", "district_id": "tech_park", "garage_id": "garage_north_3", "request_ts": 1764930700, "is_ev": false},
+    {"request_id": "req-017", "driver_id": "drv_1016", "district_id": "rail_hub", "garage_id": "garage_east_2", "request_ts": 1764964799, "is_ev": false},
+    {"request_id": "req-018", "driver_id": "drv_1017", "district_id": "rail_hub", "garage_id": "garage_east_2", "request_ts": 1764964800, "is_ev": false},
+    {"request_id": "req-019", "driver_id": "drv_1018", "district_id": "tech_park", "garage_id": "garage_north_3", "request_ts": 1764931000, "is_ev": false},
+    {"request_id": "req-020", "driver_id": "drv_1019", "district_id": "rail_hub", "garage_id": "garage_west_1", "request_ts": 1764931100, "is_ev": true},
+    {"request_id": "req-021", "driver_id": "drv_1020", "district_id": "cbd_core", "garage_id": "garage_plaza_b", "request_ts": 1764931200, "is_ev": false},
+    {"request_id": "req-022", "driver_id": "drv_1021", "district_id": "tech_park", "garage_id": "garage_ev_hub_1", "request_ts": 1764931300, "is_ev": true},
+    {"request_id": "req-023", "driver_id": "drv_1022", "district_id": "rail_hub", "garage_id": "garage_west_1", "request_ts": 1764931400, "is_ev": false},
+    {"request_id": "req-024", "driver_id": "drv_1023", "district_id": "rail_hub", "garage_id": "garage_east_2", "request_ts": 1764931500, "is_ev": true}
+  ]
+}

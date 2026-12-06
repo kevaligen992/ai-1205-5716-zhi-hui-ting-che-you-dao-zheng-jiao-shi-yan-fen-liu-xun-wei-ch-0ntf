@@ -1,0 +1,38 @@
+{
+  "dataset_name": "parking_cuped_panel_20261205",
+  "experiment_start_ts": 1764921600,
+  "layer_id": "lot_ranking_layer",
+  "control_variant": "baseline_nearest_bay",
+  "treatment_variant": "rank_turnover_aware_v3",
+  "records": [
+    {"record_id": "pre-01", "driver_id": "drv_2001", "variant_id": "baseline_nearest_bay", "period": "pre", "ts": 1764910000, "pre_covariate_ms": 100001.2, "outcome_dwell_ms": 100001.0, "converted": true},
+    {"record_id": "pre-02", "driver_id": "drv_2002", "variant_id": "baseline_nearest_bay", "period": "pre", "ts": 1764910500, "pre_covariate_ms": 100002.4, "outcome_dwell_ms": 100002.1, "converted": true},
+    {"record_id": "pre-03", "driver_id": "drv_2003", "variant_id": "rank_turnover_aware_v3", "period": "pre", "ts": 1764911000, "pre_covariate_ms": 100003.6, "outcome_dwell_ms": 100003.2, "converted": true},
+    {"record_id": "pre-04", "driver_id": "drv_2004", "variant_id": "rank_turnover_aware_v3", "period": "pre", "ts": 1764911500, "pre_covariate_ms": 100004.8, "outcome_dwell_ms": 100004.3, "converted": false},
+    {"record_id": "pre-05", "driver_id": "drv_2005", "variant_id": "baseline_nearest_bay", "period": "pre", "ts": 1764912000, "pre_covariate_ms": 100001.8, "outcome_dwell_ms": 100001.5, "converted": true},
+    {"record_id": "pre-06", "driver_id": "drv_2006", "variant_id": "rank_turnover_aware_v3", "period": "pre", "ts": 1764912500, "pre_covariate_ms": 100003.1, "outcome_dwell_ms": 100002.9, "converted": true},
+    {"record_id": "pre-07", "driver_id": "drv_2007", "variant_id": "baseline_nearest_bay", "period": "pre", "ts": 1764913000, "pre_covariate_ms": 100002.0, "outcome_dwell_ms": 100001.8, "converted": false},
+    {"record_id": "pre-08", "driver_id": "drv_2008", "variant_id": "rank_turnover_aware_v3", "period": "pre", "ts": 1764913500, "pre_covariate_ms": 100004.2, "outcome_dwell_ms": 100003.9, "converted": true},
+    {"record_id": "post-01", "driver_id": "drv_2001", "variant_id": "baseline_nearest_bay", "period": "post", "ts": 1764925000, "pre_covariate_ms": 100001.2, "outcome_dwell_ms": 100001.3, "converted": true},
+    {"record_id": "post-02", "driver_id": "drv_2002", "variant_id": "baseline_nearest_bay", "period": "post", "ts": 1764925100, "pre_covariate_ms": 100002.4, "outcome_dwell_ms": 100002.5, "converted": true},
+    {"record_id": "post-03", "driver_id": "drv_2005", "variant_id": "baseline_nearest_bay", "period": "post", "ts": 1764925200, "pre_covariate_ms": 100001.8, "outcome_dwell_ms": 100001.9, "converted": false},
+    {"record_id": "post-04", "driver_id": "drv_2007", "variant_id": "baseline_nearest_bay", "period": "post", "ts": 1764925300, "pre_covariate_ms": 100002.0, "outcome_dwell_ms": 100002.1, "converted": true},
+    {"record_id": "post-05", "driver_id": "drv_2009", "variant_id": "baseline_nearest_bay", "period": "post", "ts": 1764925400, "pre_covariate_ms": 100003.0, "outcome_dwell_ms": 100003.1, "converted": true},
+    {"record_id": "post-06", "driver_id": "drv_2010", "variant_id": "baseline_nearest_bay", "period": "post", "ts": 1764925500, "pre_covariate_ms": 100004.0, "outcome_dwell_ms": 100004.0, "converted": false},
+    {"record_id": "post-07", "driver_id": "drv_2003", "variant_id": "rank_turnover_aware_v3", "period": "post", "ts": 1764925600, "pre_covariate_ms": 100003.6, "outcome_dwell_ms": 100002.7, "converted": true},
+    {"record_id": "post-08", "driver_id": "drv_2004", "variant_id": "rank_turnover_aware_v3", "period": "post", "ts": 1764925700, "pre_covariate_ms": 100004.8, "outcome_dwell_ms": 100003.8, "converted": true},
+    {"record_id": "post-09", "driver_id": "drv_2006", "variant_id": "rank_turnover_aware_v3", "period": "post", "ts": 1764925800, "pre_covariate_ms": 100003.1, "outcome_dwell_ms": 100002.3, "converted": true},
+    {"record_id": "post-10", "driver_id": "drv_2008", "variant_id": "rank_turnover_aware_v3", "period": "post", "ts": 1764925900, "pre_covariate_ms": 100004.2, "outcome_dwell_ms": 100003.2, "converted": true},
+    {"record_id": "post-11", "driver_id": "drv_2011", "variant_id": "rank_turnover_aware_v3", "period": "post", "ts": 1764926000, "pre_covariate_ms": 100001.5, "outcome_dwell_ms": 100000.8, "converted": true},
+    {"record_id": "post-12", "driver_id": "drv_2012", "variant_id": "rank_turnover_aware_v3", "period": "post", "ts": 1764926100, "pre_covariate_ms": 100002.5, "outcome_dwell_ms": 100001.7, "converted": true}
+  ],
+  "degraded_zero_conversion_records": [
+    {"record_id": "deg-pre-01", "driver_id": "drv_3001", "variant_id": "baseline_nearest_bay", "period": "pre", "ts": 1764910000, "pre_covariate_ms": 100000.0, "outcome_dwell_ms": 100000.0, "converted": false},
+    {"record_id": "deg-pre-02", "driver_id": "drv_3002", "variant_id": "baseline_nearest_bay", "period": "pre", "ts": 1764910100, "pre_covariate_ms": 100000.0, "outcome_dwell_ms": 100000.0, "converted": false},
+    {"record_id": "deg-pre-03", "driver_id": "drv_3003", "variant_id": "rank_turnover_aware_v3", "period": "pre", "ts": 1764910200, "pre_covariate_ms": 100000.0, "outcome_dwell_ms": 100000.0, "converted": false},
+    {"record_id": "deg-pre-04", "driver_id": "drv_3004", "variant_id": "rank_turnover_aware_v3", "period": "pre", "ts": 1764910300, "pre_covariate_ms": 100000.0, "outcome_dwell_ms": 100000.0, "converted": false},
+    {"record_id": "deg-post-01", "driver_id": "drv_3001", "variant_id": "baseline_nearest_bay", "period": "post", "ts": 1764925000, "pre_covariate_ms": 100000.0, "outcome_dwell_ms": 100000.0, "converted": false},
+    {"record_id": "deg-post-02", "driver_id": "drv_3002", "variant_id": "baseline_nearest_bay", "period": "post", "ts": 1764925100, "pre_covariate_ms": 100000.0, "outcome_dwell_ms": 100000.0, "converted": false},
+    {"record_id": "deg-post-03", "driver_id": "drv_3003", "variant_id": "rank_turnover_aware_v3", "period": "post", "ts": 1764925200, "pre_covariate_ms": 100000.0, "outcome_dwell_ms": 100000.0, "converted": false}
+  ]
+}

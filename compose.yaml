@@ -1,0 +1,14 @@
+services:
+  parking-ab-arbiter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-18616}:8000"
+    environment:
+      PORT: "8000"
+      PARKING_AB_HOST: "0.0.0.0"
+      PARKING_AB_PORT: "8000"
+      PARKING_AB_DATA_DIR: "/tmp/parking_ab_arbiter_state"
+      PARKING_AB_CONFIG: "/app/configs/parking_ab_policy.json"
+    restart: unless-stopped

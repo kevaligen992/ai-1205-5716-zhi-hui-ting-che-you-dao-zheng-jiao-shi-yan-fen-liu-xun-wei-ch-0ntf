@@ -1,0 +1,118 @@
+{
+  "edition_id": "ed-20261205-001",
+  "version": 1,
+  "total_slots": 1000,
+  "baseline_variant": "baseline_nearest_bay",
+  "layers": [
+    {
+      "layer_id": "lot_ranking_layer",
+      "salt": "lot_rank_salt_2026_v1",
+      "depends_on": [],
+      "baseline_variant": "baseline_nearest_bay",
+      "windows": [
+        {
+          "window_id": "win_rank_morning",
+          "start_ts": 1764900000,
+          "end_ts": 1764921600,
+          "variants": [
+            {"variant_id": "baseline_nearest_bay", "weight": 0.4},
+            {"variant_id": "rank_walking_time_v2", "weight": 0.3},
+            {"variant_id": "rank_turnover_aware_v3", "weight": 0.3}
+          ]
+        },
+        {
+          "window_id": "win_rank_peak",
+          "start_ts": 1764921600,
+          "end_ts": 1764964800,
+          "variants": [
+            {"variant_id": "baseline_nearest_bay", "weight": 0.34},
+            {"variant_id": "rank_walking_time_v2", "weight": 0.33},
+            {"variant_id": "rank_turnover_aware_v3", "weight": 0.33}
+          ]
+        }
+      ]
+    },
+    {
+      "layer_id": "guidance_price_layer",
+      "salt": "price_guide_salt_2026_v1",
+      "depends_on": ["lot_ranking_layer"],
+      "baseline_variant": "price_static_tariff",
+      "windows": [
+        {
+          "window_id": "win_price_allday",
+          "start_ts": 1764900000,
+          "end_ts": 1764986400,
+          "variants": [
+            {"variant_id": "price_static_tariff", "weight": 0.5},
+            {"variant_id": "price_congestion_nudge", "weight": 0.5}
+          ]
+        }
+      ]
+    },
+    {
+      "layer_id": "ev_bay_priority_layer",
+      "salt": "ev_priority_salt_2026_v1",
+      "depends_on": ["lot_ranking_layer"],
+      "baseline_variant": "ev_fifo_standard",
+      "windows": [
+        {
+          "window_id": "win_ev_allday",
+          "start_ts": 1764900000,
+          "end_ts": 1764986400,
+          "variants": [
+            {"variant_id": "ev_fifo_standard", "weight": 0.5},
+            {"variant_id": "ev_fastcharge_reserve", "weight": 0.5}
+          ]
+        }
+      ]
+    }
+  ],
+  "override_rules": [
+    {
+      "rule_id": "ovr_cbd_garage_cap",
+      "layer_id": "lot_ranking_layer",
+      "district_id": "cbd_core",
+      "garage_id": "garage_plaza_a",
+      "ev_only": false,
+      "priority_tier": 100,
+      "forced_variant": "baseline_nearest_bay",
+      "reason": "CBD core garage gate queue protection"
+    },
+    {
+      "rule_id": "ovr_cbd_district_nudge",
+      "layer_id": "lot_ranking_layer",
+      "district_id": "cbd_core",
+      "garage_id": null,
+      "ev_only": false,
+      "priority_tier": 50,
+      "forced_variant": "rank_turnover_aware_v3",
+      "reason": "District-level turnover dispatch"
+    },
+    {
+      "rule_id": "ovr_ev_fast_hub",
+      "layer_id": "ev_bay_priority_layer",
+      "district_id": "tech_park",
+      "garage_id": "garage_ev_hub_1",
+      "ev_only": true,
+      "priority_tier": 90,
+      "forced_variant": "ev_fastcharge_reserve",
+      "reason": "EV hub dedicated dispatch"
+    }
+  ],
+  "srm_policy": {
+    "alpha": 0.001,
+    "min_expected_count": 5.0
+  },
+  "breaker_policy": {
+    "timeout_rate_trip": 0.18,
+    "timeout_rate_recover": 0.07,
+    "queue_z_trip": 2.5,
+    "min_observations": 8,
+    "cooldown_seconds": 300,
+    "dwell_timeout_ms": 12000.0
+  },
+  "cuped_policy": {
+    "variance_eps": 1e-9,
+    "min_pre_samples": 4
+  }
+}
